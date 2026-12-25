@@ -9,9 +9,30 @@ export class NotEncryptedError extends Error {
 }
 
 export class WrongPasswordError extends Error {
-  constructor() {
-    super('Incorrect password. Please try again.');
+  constructor(message = 'Incorrect password. Please try again.') {
+    super(message);
     this.name = 'WrongPasswordError';
+  }
+}
+
+export class OwnerPasswordError extends WrongPasswordError {
+  constructor() {
+    super('Incorrect owner password. This PDF already opens without a password.');
+    this.name = 'OwnerPasswordError';
+  }
+}
+
+export class UnreadableFileError extends Error {
+  constructor() {
+    super('This file cannot be read. It may be damaged.');
+    this.name = 'UnreadableFileError';
+  }
+}
+
+export class UnsupportedProtectionError extends Error {
+  constructor() {
+    super('This PDF has a type of protection that the app cannot remove.');
+    this.name = 'UnsupportedProtectionError';
   }
 }
 
@@ -29,10 +50,15 @@ export async function unlockPdf(
   sourceName: string,
   password: string,
 ): Promise<UnlockResult> {
-  const bytes = await new File(sourceUri).bytes();
-
   // First pass: detect whether the document is encrypted at all.
-  const probe = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  let bytes: Uint8Array;
+  let probe: PDFDocument;
+  try {
+    bytes = await new File(sourceUri).bytes();
+    probe = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  } catch {
+    throw new UnreadableFileError();
+  }
   if (!probe.isEncrypted) {
     throw new NotEncryptedError();
   }
@@ -41,8 +67,10 @@ export async function unlockPdf(
   let document: PDFDocument;
   try {
     document = await PDFDocument.load(bytes, { ignoreEncryption: true, password });
-  } catch {
-    throw new WrongPasswordError();
+  } catch (error) {
+    // pdf-lib reports password problems only through the message text.
+    if (!/password/i.test(String(error))) throw new UnsupportedProtectionError();
+    throw (await opensWithoutPassword(bytes)) ? new OwnerPasswordError() : new WrongPasswordError();
   }
 
   // Re-saving the decrypted document produces an unencrypted copy.
@@ -54,6 +82,15 @@ export async function unlockPdf(
   output.write(unlockedBytes);
 
   return { uri: output.uri, name: output.name };
+}
+
+async function opensWithoutPassword(bytes: Uint8Array): Promise<boolean> {
+  try {
+    await PDFDocument.load(bytes, { ignoreEncryption: true, password: '' });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

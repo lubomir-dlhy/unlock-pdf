@@ -43,9 +43,9 @@ appId: com.dlhyl.unlockpdf
     optional: true
 - takeScreenshot: docs/share-sheet/3-file-received
 - tapOn:
-    point: '88%,53%'
+    point: '87%,38%'
 - tapOn:
-    point: '45%,53%'
+    point: '45%,38%'
 - inputText: 'demo1234'
 - waitForAnimationToEnd:
     timeout: 2000
