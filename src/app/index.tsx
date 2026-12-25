@@ -105,75 +105,60 @@ export default function UnlockScreen() {
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <View style={styles.content}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={[styles.badge, { backgroundColor: c.accentSoft }]}>
-              <SymbolView name="lock.open.fill" size={30} tintColor={c.accent} />
-            </View>
-            <Text style={[styles.title, { color: c.text }]}>Unlock PDF</Text>
-            <Text style={[styles.subtitle, { color: c.textSecondary }]}>
-              Remove the password from a protected PDF.{'\n'}Everything stays on your iPhone.
-            </Text>
-          </View>
+          <Text accessibilityRole="header" style={[styles.title, { color: c.text }]}>
+            {status.kind === 'done' ? 'PDF unlocked' : 'Unlock PDF'}
+          </Text>
 
           {status.kind === 'done' ? (
-            /* ── Success state ── */
-            <View style={[styles.card, { backgroundColor: c.card }]}>
+            <View style={styles.done}>
               <SymbolView name="checkmark.circle.fill" size={56} tintColor={c.success} />
-              <Text style={[styles.doneTitle, { color: c.text }]}>PDF unlocked</Text>
-              <Text style={[styles.fileName, { color: c.textSecondary }]} numberOfLines={1}>
+              <Text style={[styles.fileName, { color: c.text }]} numberOfLines={2}>
                 {status.result.name}
               </Text>
               <Pressable
                 onPress={share}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.primaryButton,
                   { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 },
                 ]}>
-                <SymbolView name="square.and.arrow.up" size={18} tintColor="#fff" />
-                <Text style={styles.primaryButtonLabel}>Save or Share</Text>
+                <Text style={styles.primaryButtonLabel}>Save or share</Text>
               </Pressable>
-              <Pressable onPress={reset} hitSlop={8}>
+              <Pressable onPress={reset} hitSlop={8} accessibilityRole="button">
                 <Text style={[styles.linkLabel, { color: c.accent }]}>Unlock another PDF</Text>
               </Pressable>
             </View>
           ) : (
-            /* ── Picker + password form ── */
             <View style={styles.form}>
               <Pressable
                 onPress={pickFile}
+                accessibilityRole="button"
+                accessibilityLabel={file ? `Change PDF, ${file.name}` : 'Choose a PDF'}
                 style={({ pressed }) => [
                   styles.picker,
                   {
                     backgroundColor: c.card,
-                    borderColor: file ? c.accent : c.border,
+                    borderColor: c.border,
                     opacity: pressed ? 0.8 : 1,
                   },
                 ]}>
-                <SymbolView
-                  name={file ? 'doc.fill' : 'doc.badge.plus'}
-                  size={26}
-                  tintColor={file ? c.accent : c.textSecondary}
-                />
-                <View style={styles.flexShrink}>
-                  <Text
-                    style={[styles.pickerLabel, { color: file ? c.text : c.textSecondary }]}
-                    numberOfLines={1}>
-                    {file ? file.name : 'Choose a PDF…'}
-                  </Text>
-                  {file && (
-                    <Text style={[styles.pickerHint, { color: c.textSecondary }]}>
-                      Tap to choose a different file
-                    </Text>
-                  )}
-                </View>
+                <Text
+                  style={[styles.pickerLabel, { color: file ? c.text : c.textSecondary }]}
+                  numberOfLines={1}>
+                  {file ? file.name : 'Choose a PDF'}
+                </Text>
+                {file ? (
+                  <Text style={[styles.pickerAction, { color: c.accent }]}>Change</Text>
+                ) : (
+                  <SymbolView name="chevron.right" size={16} tintColor={c.textSecondary} />
+                )}
               </Pressable>
 
               <View style={[styles.passwordRow, { backgroundColor: c.card, borderColor: c.border }]}>
-                <SymbolView name="key.fill" size={18} tintColor={c.textSecondary} />
                 <TextInput
                   style={[styles.passwordInput, { color: c.text }]}
                   placeholder="PDF password"
+                  accessibilityLabel="PDF password"
                   placeholderTextColor={c.textSecondary}
                   value={password}
                   onChangeText={(value) => {
@@ -186,7 +171,11 @@ export default function UnlockScreen() {
                   returnKeyType="go"
                   onSubmitEditing={unlock}
                 />
-                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
                   <SymbolView
                     name={showPassword ? 'eye.slash' : 'eye'}
                     size={20}
@@ -196,15 +185,17 @@ export default function UnlockScreen() {
               </View>
 
               {status.kind === 'error' && (
-                <View style={styles.errorRow}>
-                  <SymbolView name="exclamationmark.triangle.fill" size={16} tintColor={c.error} />
-                  <Text style={[styles.errorLabel, { color: c.error }]}>{status.message}</Text>
-                </View>
+                <Text accessibilityRole="alert" style={[styles.errorLabel, { color: c.error }]}>
+                  {status.message}
+                </Text>
               )}
 
               <Pressable
                 onPress={unlock}
                 disabled={!canUnlock}
+                accessibilityRole="button"
+                accessibilityLabel="Unlock PDF"
+                accessibilityState={{ disabled: !canUnlock, busy: status.kind === 'working' }}
                 style={({ pressed }) => [
                   styles.primaryButton,
                   {
@@ -215,17 +206,14 @@ export default function UnlockScreen() {
                 {status.kind === 'working' ? (
                   <ActivityIndicator color="#fff" />
                 ) : (
-                  <>
-                    <SymbolView name="lock.open" size={18} tintColor="#fff" />
-                    <Text style={styles.primaryButtonLabel}>Unlock PDF</Text>
-                  </>
+                  <Text style={styles.primaryButtonLabel}>Unlock PDF</Text>
                 )}
               </Pressable>
             </View>
           )}
 
           <Text style={[styles.footer, { color: c.textSecondary }]}>
-            Works offline · No files leave your device
+            Files never leave your iPhone
           </Text>
         </View>
       </KeyboardAvoidingView>
@@ -241,7 +229,6 @@ const palette = {
     text: '#16181D',
     textSecondary: '#6E7380',
     accent: '#3B6CF6',
-    accentSoft: '#E6ECFE',
     success: '#2FA163',
     error: '#D64545',
   },
@@ -252,7 +239,6 @@ const palette = {
     text: '#F4F5F7',
     textSecondary: '#9BA0AC',
     accent: '#5B86FF',
-    accentSoft: '#21294A',
     success: '#46C07F',
     error: '#F26D6D',
   },
@@ -261,32 +247,16 @@ const palette = {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
-  flexShrink: { flexShrink: 1 },
   content: {
     flex: 1,
     paddingHorizontal: 24,
     justifyContent: 'center',
     gap: 32,
   },
-  header: {
-    alignItems: 'center',
-    gap: 12,
-  },
-  badge: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   title: {
     fontSize: 30,
     fontWeight: '700',
     letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 21,
     textAlign: 'center',
   },
   form: { gap: 14 },
@@ -300,12 +270,13 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
   },
   pickerLabel: {
+    flex: 1,
     fontSize: 16,
     fontWeight: '500',
   },
-  pickerHint: {
-    fontSize: 12,
-    marginTop: 2,
+  pickerAction: {
+    fontSize: 15,
+    fontWeight: '500',
   },
   passwordRow: {
     flexDirection: 'row',
@@ -320,21 +291,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     paddingVertical: 17,
   },
-  errorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 4,
-  },
   errorLabel: {
     fontSize: 14,
-    flexShrink: 1,
+    paddingHorizontal: 4,
   },
   primaryButton: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
     borderRadius: 16,
     paddingVertical: 16,
     alignSelf: 'stretch',
@@ -344,20 +306,13 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
   },
-  card: {
+  done: {
     alignItems: 'center',
-    gap: 14,
-    borderRadius: 20,
-    paddingHorizontal: 24,
-    paddingVertical: 32,
-  },
-  doneTitle: {
-    fontSize: 21,
-    fontWeight: '700',
+    gap: 20,
   },
   fileName: {
-    fontSize: 14,
-    maxWidth: '90%',
+    fontSize: 16,
+    textAlign: 'center',
   },
   linkLabel: {
     fontSize: 15,

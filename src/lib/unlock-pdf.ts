@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 
 export class NotEncryptedError extends Error {
   constructor() {
-    super('This PDF is not password-protected — nothing to unlock.');
+    super('This PDF has no password.');
     this.name = 'NotEncryptedError';
   }
 }
