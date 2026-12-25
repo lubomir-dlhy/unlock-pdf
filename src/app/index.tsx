@@ -1,13 +1,14 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -26,8 +27,17 @@ interface PickedFile {
 type Status =
   | { kind: 'idle' }
   | { kind: 'working' }
-  | { kind: 'done'; result: UnlockResult }
+  | { kind: 'done'; result: UnlockResult; shareFailed?: boolean }
   | { kind: 'error'; message: string };
+
+function nameFromUri(uri: string): string {
+  const name = uri.split('/').pop() ?? '';
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
 
 export default function UnlockScreen() {
   const dark = useColorScheme() === 'dark';
@@ -37,6 +47,12 @@ export default function UnlockScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const working = status.kind === 'working';
+
+  // A PDF can be shared into the app while another is being unlocked; only the
+  // latest run may change the screen.
+  const run = useRef(0);
+  const systemSheetOpen = useRef(false);
 
   useEffect(() => {
     const receiveSharedPdf = () => {
@@ -47,8 +63,10 @@ export default function UnlockScreen() {
         (payload) => payload.shareType === 'file' && payload.mimeType === 'application/pdf',
       );
       if (!pdf) return;
-      setFile({ uri: pdf.value, name: decodeURIComponent(pdf.value.split('/').pop() ?? '') });
+      run.current++;
+      setFile({ uri: pdf.value, name: nameFromUri(pdf.value) });
       setPassword('');
+      setShowPassword(false);
       setStatus({ kind: 'idle' });
     };
     receiveSharedPdf();
@@ -59,52 +77,80 @@ export default function UnlockScreen() {
   }, []);
 
   const pickFile = useCallback(async () => {
-    const picked = await DocumentPicker.getDocumentAsync({
-      type: 'application/pdf',
-      copyToCacheDirectory: true,
-    });
-    if (picked.canceled) return;
-    const asset = picked.assets[0];
-    setFile({ uri: asset.uri, name: asset.name });
-    setStatus({ kind: 'idle' });
+    if (systemSheetOpen.current) return;
+    systemSheetOpen.current = true;
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      setFile({ uri: asset.uri, name: asset.name });
+      setStatus({ kind: 'idle' });
+    } catch {
+      setStatus({ kind: 'error', message: 'The file could not be opened. Please try again.' });
+    } finally {
+      systemSheetOpen.current = false;
+    }
   }, []);
 
   const unlock = useCallback(async () => {
-    if (!file || !password) return;
+    if (!file || !password || working) return;
+    const thisRun = ++run.current;
     Keyboard.dismiss();
     setStatus({ kind: 'working' });
+    let next: Status;
     try {
-      const result = await unlockPdf(file.uri, file.name, password);
-      setStatus({ kind: 'done', result });
+      next = { kind: 'done', result: await unlockPdf(file.uri, file.name, password) };
     } catch (error) {
-      setStatus({
+      next = {
         kind: 'error',
         message: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
-      });
+      };
     }
-  }, [file, password]);
+    if (thisRun === run.current) setStatus(next);
+  }, [file, password, working]);
 
   const share = useCallback(async () => {
-    if (status.kind !== 'done') return;
-    await Sharing.shareAsync(status.result.uri, {
-      mimeType: 'application/pdf',
-      UTI: 'com.adobe.pdf',
-      dialogTitle: 'Save unlocked PDF',
-    });
+    if (status.kind !== 'done' || systemSheetOpen.current) return;
+    const { result } = status;
+    systemSheetOpen.current = true;
+    let shareFailed = false;
+    try {
+      await Sharing.shareAsync(result.uri, {
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+        dialogTitle: 'Save unlocked PDF',
+      });
+    } catch {
+      shareFailed = true;
+    } finally {
+      systemSheetOpen.current = false;
+    }
+    setStatus((current) =>
+      current.kind === 'done' && current.result === result
+        ? { kind: 'done', result, shareFailed }
+        : current,
+    );
   }, [status]);
 
   const reset = useCallback(() => {
     setFile(null);
     setPassword('');
+    setShowPassword(false);
     setStatus({ kind: 'idle' });
   }, []);
 
-  const canUnlock = !!file && password.length > 0 && status.kind !== 'working';
+  const canUnlock = !!file && password.length > 0 && !working;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]}>
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-        <View style={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          alwaysBounceVertical={false}>
           {/* Header */}
           <View style={styles.header}>
             <View style={[styles.badge, { backgroundColor: c.accentSoft }]}>
@@ -126,6 +172,7 @@ export default function UnlockScreen() {
               </Text>
               <Pressable
                 onPress={share}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.primaryButton,
                   { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 },
@@ -133,7 +180,12 @@ export default function UnlockScreen() {
                 <SymbolView name="square.and.arrow.up" size={18} tintColor="#fff" />
                 <Text style={styles.primaryButtonLabel}>Save or Share</Text>
               </Pressable>
-              <Pressable onPress={reset} hitSlop={8}>
+              {status.shareFailed && (
+                <Text accessibilityRole="alert" style={[styles.errorLabel, { color: c.error }]}>
+                  The PDF could not be shared. Please try again.
+                </Text>
+              )}
+              <Pressable onPress={reset} hitSlop={8} accessibilityRole="button">
                 <Text style={[styles.linkLabel, { color: c.accent }]}>Unlock another PDF</Text>
               </Pressable>
             </View>
@@ -142,6 +194,8 @@ export default function UnlockScreen() {
             <View style={styles.form}>
               <Pressable
                 onPress={pickFile}
+                disabled={working}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.picker,
                   {
@@ -176,6 +230,7 @@ export default function UnlockScreen() {
                   placeholder="PDF password"
                   placeholderTextColor={c.textSecondary}
                   value={password}
+                  editable={!working}
                   onChangeText={(value) => {
                     setPassword(value);
                     if (status.kind === 'error') setStatus({ kind: 'idle' });
@@ -186,7 +241,11 @@ export default function UnlockScreen() {
                   returnKeyType="go"
                   onSubmitEditing={unlock}
                 />
-                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
                   <SymbolView
                     name={showPassword ? 'eye.slash' : 'eye'}
                     size={20}
@@ -198,13 +257,16 @@ export default function UnlockScreen() {
               {status.kind === 'error' && (
                 <View style={styles.errorRow}>
                   <SymbolView name="exclamationmark.triangle.fill" size={16} tintColor={c.error} />
-                  <Text style={[styles.errorLabel, { color: c.error }]}>{status.message}</Text>
+                  <Text accessibilityRole="alert" style={[styles.errorLabel, { color: c.error }]}>
+                    {status.message}
+                  </Text>
                 </View>
               )}
 
               <Pressable
                 onPress={unlock}
                 disabled={!canUnlock}
+                accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.primaryButton,
                   {
@@ -212,7 +274,7 @@ export default function UnlockScreen() {
                     opacity: !canUnlock ? 0.35 : pressed ? 0.85 : 1,
                   },
                 ]}>
-                {status.kind === 'working' ? (
+                {working ? (
                   <ActivityIndicator color="#fff" />
                 ) : (
                   <>
@@ -227,7 +289,7 @@ export default function UnlockScreen() {
           <Text style={[styles.footer, { color: c.textSecondary }]}>
             Works offline · No files leave your device
           </Text>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -263,7 +325,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 24,
     justifyContent: 'center',
     gap: 32,
