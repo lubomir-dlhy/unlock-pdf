@@ -36,6 +36,13 @@ export class UnsupportedProtectionError extends Error {
   }
 }
 
+export class SaveFailedError extends Error {
+  constructor() {
+    super('The PDF could not be saved. Please try again.');
+    this.name = 'SaveFailedError';
+  }
+}
+
 export interface UnlockResult {
   uri: string;
   name: string;
@@ -77,11 +84,14 @@ export async function unlockPdf(
   const unlockedBytes = await document.save();
 
   const baseName = sourceName.replace(/\.pdf$/i, '') || 'document';
-  const output = uniqueOutputFile(baseName);
-  output.create();
-  output.write(unlockedBytes);
-
-  return { uri: output.uri, name: output.name };
+  try {
+    const output = uniqueOutputFile(baseName);
+    output.create();
+    output.write(unlockedBytes);
+    return { uri: output.uri, name: output.name };
+  } catch {
+    throw new SaveFailedError();
+  }
 }
 
 async function opensWithoutPassword(bytes: Uint8Array): Promise<boolean> {
