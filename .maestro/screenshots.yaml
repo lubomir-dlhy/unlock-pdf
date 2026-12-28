@@ -3,8 +3,7 @@ appId: com.dlhyl.unlockpdf
 #   maestro test -e OUT=light .maestro/screenshots.yaml
 # Requires Invoice-2026.pdf seeded into the simulator Files app (password demo1234).
 # Note: text injected into a secureTextEntry field never renders, so the flow
-# taps the show-password eye (by coordinates - SymbolView is not accessible)
-# before typing.
+# taps Show password before typing.
 ---
 - launchApp:
     stopApp: true
@@ -32,8 +31,7 @@ appId: com.dlhyl.unlockpdf
 - extendedWaitUntil:
     visible: '.*PDF password.*'
     timeout: 10000
-- tapOn:
-    point: '88%, 44%'
+- tapOn: 'Show password'
 - tapOn: '.*PDF password.*'
 - inputText: 'demo1234'
 - waitForAnimationToEnd:
