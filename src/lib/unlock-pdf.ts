@@ -1,5 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
+
+import { uniqueOutputFile } from './output-file';
 
 export class NotEncryptedError extends Error {
   constructor() {
@@ -101,17 +103,4 @@ async function opensWithoutPassword(bytes: Uint8Array): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/**
- * Always writes a new copy named "<name> (unlocked).pdf" — never the source
- * file itself. If that name is already taken, appends a counter instead of
- * overwriting: "<name> (unlocked 2).pdf", "<name> (unlocked 3).pdf", …
- */
-function uniqueOutputFile(baseName: string): File {
-  let candidate = new File(Paths.cache, `${baseName} (unlocked).pdf`);
-  for (let counter = 2; candidate.exists; counter++) {
-    candidate = new File(Paths.cache, `${baseName} (unlocked ${counter}).pdf`);
-  }
-  return candidate;
 }
