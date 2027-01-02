@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,6 +40,12 @@ function nameFromUri(uri: string): string {
   }
 }
 
+function copyToCache(uri: string): string {
+  const copy = new File(Paths.cache, `shared-${Date.now()}.pdf`);
+  new File(uri).copySync(copy);
+  return copy.uri;
+}
+
 export default function UnlockScreen() {
   const dark = useColorScheme() === 'dark';
   const c = dark ? palette.dark : palette.light;
@@ -58,16 +65,27 @@ export default function UnlockScreen() {
     const receiveSharedPdf = () => {
       const payloads = Sharing.getSharedPayloads();
       if (payloads.length === 0) return;
-      Sharing.clearSharedPayloads();
       const pdf = payloads.find(
         (payload) => payload.shareType === 'file' && payload.mimeType === 'application/pdf',
       );
+      let received: PickedFile | null = null;
+      try {
+        if (pdf) received = { uri: copyToCache(pdf.value), name: nameFromUri(pdf.value) };
+      } catch {
+        // Reported below.
+      }
+      // Also deletes the shared files, so it must run after the copy.
+      Sharing.clearSharedPayloads();
       if (!pdf) return;
       run.current++;
-      setFile({ uri: pdf.value, name: nameFromUri(pdf.value) });
+      setFile(received);
       setPassword('');
       setShowPassword(false);
-      setStatus({ kind: 'idle' });
+      setStatus(
+        received
+          ? { kind: 'idle' }
+          : { kind: 'error', message: 'The file could not be opened. Please try again.' },
+      );
     };
     receiveSharedPdf();
     const subscription = AppState.addEventListener('change', (state) => {
