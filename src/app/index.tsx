@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { unlockPdf, UnlockResult } from '../lib/unlock-pdf';
+import type { UnlockResult } from '../lib/unlock-pdf';
 
 interface PickedFile {
   uri: string;
@@ -120,6 +120,8 @@ export default function UnlockScreen() {
     setStatus({ kind: 'working' });
     let next: Status;
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- Defer evaluation until first use in Metro.
+      const { unlockPdf } = require('../lib/unlock-pdf') as typeof import('../lib/unlock-pdf');
       next = { kind: 'done', result: await unlockPdf(file.uri, file.name, password) };
     } catch (error) {
       next = {
