@@ -87,7 +87,7 @@ export async function unlockPdf(
   try {
     const output = uniqueOutputFile(baseName);
     output.create();
-    output.write(unlockedBytes);
+    await output.write(unlockedBytes);
     return { uri: output.uri, name: output.name };
   } catch {
     throw new SaveFailedError();
